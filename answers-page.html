@@ -729,9 +729,24 @@ function hashFor(s){
   if (s.view === 'list') return '#/paper/' + (s.paper + 1);
   return '#/q/' + (s.paper + 1) + '/' + (s.index + 1);
 }
+function fromQuery(){
+  var s = (location.search || '').replace(/^\?/, '');
+  if (!s) return null;
+  var o = {};
+  s.split('&').forEach(function(kv){
+    var p = kv.split('=');
+    if (!p[0]) return;
+    o[decodeURIComponent(p[0]).toLowerCase()] = decodeURIComponent(p[1] || '');
+  });
+  var pi = parseInt(o.paper || o.exam || o.model || o.p, 10) - 1;
+  var qi = parseInt(o.question || o.q || o.n, 10) - 1;
+  if (!(pi >= 0 && pi < DATA.papers.length)) return null;
+  if (qi >= 0 && qi < TOTAL) return {view:'question', paper:pi, index:qi};
+  return {view:'list', paper:pi, index:0};
+}
 function parseHash(){
   var h = (location.hash || '').replace(/^#\/?/, '');
-  if (!h) return null;
+  if (!h) return fromQuery();
   var p = h.split('/');
   var pi = parseInt(p[1], 10) - 1;
   if (p[0] === 'paper' && pi >= 0 && pi < DATA.papers.length) return {view:'list', paper:pi, index:0};
@@ -880,7 +895,7 @@ window.addEventListener('scroll', queueSave, {passive:true});
   renderHome();
   watch();
   var restored = false;
-  var explicit = !!location.hash;
+  var explicit = !!(location.hash || location.search);
   var s = parseHash();
   if (s && s.view !== 'home') {
     go(s, false);
