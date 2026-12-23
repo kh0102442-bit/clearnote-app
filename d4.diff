@@ -1,0 +1,59 @@
+--- admin.html	2026-12-23 17:35:58.149839590 +0200
++++ admin.new.html	2026-12-23 17:36:05.161904400 +0200
+@@ -4712,6 +4712,32 @@
+   dot.style.display = "";
+ }
+ 
++/* التحقق من إشعار الطلب: بنتأكد من الطلب المرتبط في السيرفر وقت الضغط،
++   مش من القايمة اللي في الذاكرة (وقت الرسم كانت لسه فاضية، فطلع 11 إشعار
++   حقيقي «غير مؤكد»). مفيش أي لافتة على القايمة نفسها.
++   ok       = الطلب موجود ونفس صاحبه، أو إشعار مش طلب => نفتح عادي
++   legacy   = إشعار قديم من غير reqId => نفتح عادي، مفيش حاجة نتحقق منها
++   mismatch = الطلب موجود بس لصاحب تاني => نفتح الطلبات من غير ما نختار حاجة
++   missing  = الطلب مش موجود => رسالة واضحة ونفتح الطلبات من غير اختيار */
++async function ntVerifyTarget(n) {
++  const m = (n && n.meta) || {};
++  const col = n && n.type === "new_subscription_request" ? "subscription_requests"
++            : n && n.type === "new_verification_request" ? "verification_requests"
++            : "";
++  if (!col) return "ok";
++  const reqId = m.requestId || m.reqId || m.docId || "";
++  if (!reqId) return "legacy";
++  try {
++    const snap = await getDoc(doc(db, col, reqId));
++    if (!snap.exists()) return "missing";
++    const uid = n.uid || n.userId || m.uid || m.userId || "";
++    if (uid && (snap.data().uid || "") !== uid) return "mismatch";
++    return "ok";
++  } catch (e) {
++    return "legacy";   /* مش قادر أتحقق (شبكة/صلاحية): مانمنعش الفتح */
++  }
++}
++
+ function ntItemHTML(n) {
+   const t = ntTypeOf(n.type);
+   const unread = !n.read;
+@@ -4853,13 +4879,22 @@
+   ntHighlightFirst("studentsContainer", [{ uid }], ntStuSel);
+ }
+ 
+-function handleNotif(id) {
++async function handleNotif(id) {
+   const n = adminNotifs.find((x) => x.id === id);
+   if (!n) return;
++  const verdict = await ntVerifyTarget(n);
+   ntMarkRead(id);
+   closeNotifPanel();
+   const m = n.meta || {};
+   const uid = n.uid || n.userId || m.uid || m.userId || "";
++  if (verdict === "missing" || verdict === "mismatch") {
++    showToast(verdict === "missing"
++      ? "الطلب المرتبط بالإشعار مش موجود، غالبًا اتحذف بعد ما اتعالج"
++      : "الطلب المرتبط بالإشعار مش تابع لنفس الحساب، راجع قايمة الطلبات", "error");
++    if (n.type === "new_subscription_request") ntGoRequests("subscription", []);
++    else ntGoRequests("verification", []);
++    return;
++  }
+   switch (n.type) {
+     case "new_subscription_request":
+       ntGoRequests("subscription", [{ id: m.requestId || m.reqId || m.docId || "", uid }]);
