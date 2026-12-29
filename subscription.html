@@ -382,7 +382,7 @@
   <section class="offer">
     <span class="offer-badge"><i class="fas fa-bolt"></i> خصم 33% على المادة</span>
     <h1>باقة المواد</h1>
-    <p class="offer-sub">اختار المواد اللي عايز تشترك فيها، والسعر بيتحدّث لوحده مع عدد المواد. تقدر تشترك في مادة واحدة أو أكتر.</p>
+    <p class="offer-sub">اختار المواد اللي عايز تشترك فيها، والسعر بيتحدّث لوحده مع عدد المواد. أقل اشتراك 3 مواد، ولو فاضل لك مادة أو مادتين بس مش مشترك فيهم تقدر تشترك فيهم لوحدهم.</p>
     <div class="offer-grid">
       <div class="og"><b id="ogSubjects">9</b><span>مواد في الباقة</span></div>
       <div class="og"><b id="ogPrice">10</b><span>جنيه للمادة</span></div>
@@ -446,7 +446,7 @@
 <script type="module">
 import {
   db, onAuth, goTo, showToast, escapeHtml, listenUserSubscriptions,
-  SUBJECT_PRICE, SUBJECT_LIST_PRICE, SUBJECT_DISCOUNT_PERCENT, MIN_SUBJECTS,
+  SUBJECT_PRICE, SUBJECT_LIST_PRICE, SUBJECT_DISCOUNT_PERCENT, MIN_SUBJECTS, minSubjectsFor,
   SUBSCRIPTION_WALLET, subscriptionTotal, matchCatalogSubjects, requestSubjectSubscription
 } from "./shared.js";
 import { collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
@@ -497,6 +497,11 @@ function isSubscribed(subjectId) {
 
 function availableItems() {
   return offer.filter(item => item.node && !isSubscribed(item.node.id));
+}
+
+/* الحد الأدنى المطلوب دلوقتي: 3 مواد، إلا لو فاضل مادة أو مادتين بس. */
+function requiredNow() {
+  return minSubjectsFor(availableItems().length);
 }
 
 function selectedItems() {
@@ -588,12 +593,19 @@ function renderSummary() {
   sumTotal.textContent = `${total} جنيه`;
   sumCount.textContent = countLabel(n);
 
-  const missing = Math.max(0, MIN_SUBJECTS - n);
+  const required = requiredNow();
+  const missing = Math.max(0, required - n);
   if (missing > 0) {
     const more = missing === 1 ? 'مادة واحدة كمان' : missing === 2 ? 'مادتين كمان' : `${missing} مواد كمان`;
-    pickHint.textContent = MIN_SUBJECTS > 1
-      ? `اختار ${more} على الأقل. أقل اشتراك ${MIN_SUBJECTS} مواد = ${subscriptionTotal(MIN_SUBJECTS)} جنيه.`
-      : 'اختار مادة واحدة على الأقل عشان تكمل الاشتراك.';
+    if (required > 1) {
+      pickHint.textContent = `اختار ${more} على الأقل. أقل اشتراك ${required} مواد = ${subscriptionTotal(required)} جنيه.`;
+    } else if (available.length <= 2) {
+      pickHint.textContent = available.length === 1
+        ? 'فاضل لك مادة واحدة بس، تقدر تشترك فيها لوحدها.'
+        : 'فاضل لك مادتين بس، تقدر تشترك في واحدة منهم أو في الاتنين.';
+    } else {
+      pickHint.textContent = 'اختار مادة واحدة على الأقل عشان تكمل الاشتراك.';
+    }
     pickHint.classList.remove('ok');
   } else {
     const saved = n * (SUBJECT_LIST_PRICE - SUBJECT_PRICE);
@@ -601,7 +613,7 @@ function renderSummary() {
     pickHint.classList.add('ok');
   }
 
-  payBtn.disabled = n < MIN_SUBJECTS;
+  payBtn.disabled = n < required;
   summaryBar.hidden = availableItems().length === 0;
 }
 
@@ -637,7 +649,7 @@ function render() {
 /* ===== نافذة الدفع ===== */
 function openSheet() {
   const items = selectedItems();
-  if (items.length < MIN_SUBJECTS) return;
+  if (items.length < requiredNow()) return;
   document.getElementById('sheetTitle').textContent = 'تأكيد الاشتراك';
   const total = subscriptionTotal(items.length);
   sheetBody.innerHTML = `
@@ -685,7 +697,8 @@ function closeSheet() {
 async function submitRequest() {
   if (submitting) return;
   const items = selectedItems();
-  if (items.length < MIN_SUBJECTS) return;
+  const required = requiredNow();
+  if (items.length < required) return;
   const input = document.getElementById('walletFrom');
   const walletFrom = input ? input.value.trim() : '';
   if (!walletFrom) {
@@ -712,7 +725,7 @@ async function submitRequest() {
   try {
     const subjects = items.map(item => ({ id: item.node.id, title: subjectLabel(item) }));
     const userName = currentUserData?.name || currentUser?.email?.split('@')[0] || 'طالب';
-    await requestSubjectSubscription(currentUser.uid, userName, subjects, notes, phone, walletFrom);
+    await requestSubjectSubscription(currentUser.uid, userName, subjects, notes, phone, walletFrom, required);
     selected.clear();
     renderSubjects();
     renderSummary();

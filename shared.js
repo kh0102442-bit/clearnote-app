@@ -580,12 +580,22 @@ export function canViewField(field, targetUser, viewerUid, isFollowing) {
    Subscriptions
    ============================================================ */
 /* ---- باقة المواد (صفحة الاشتراك subscription.html) ----
-   سعر المادة في القائمة 15 جنيه، وبعد خصم 33% بتبقى 10 جنيه،
-   وأقل اشتراك مادة واحدة = 10 جنيه. */
+   سعر المادة في القائمة 15 جنيه، وبعد خصم 33% بتبقى 10 جنيه.
+   أقل اشتراك 3 مواد، إلا لو فاضل للطالب مادة أو مادتين بس مش مشترك فيهم،
+   ساعتها يقدر يشترك في اللي فاضل حتى لو مادة واحدة (شوف minSubjectsFor). */
 export const SUBJECT_LIST_PRICE = 15;
 export const SUBJECT_PRICE = 10;
 export const SUBJECT_DISCOUNT_PERCENT = 33;
-export const MIN_SUBJECTS = 1;
+export const MIN_SUBJECTS = 3;
+
+/* أقل عدد مواد مسموح بيه في الطلب على حسب اللي فاضل للطالب:
+   فاضل 3 مواد أو أكتر → الحد الأدنى 3.
+   فاضل مادة أو مادتين بس → يقدر يشترك في واحدة لوحدهَا. */
+export function minSubjectsFor(availableCount) {
+  const n = Math.max(0, Number(availableCount) || 0);
+  if (n >= MIN_SUBJECTS) return MIN_SUBJECTS;
+  return n > 0 ? 1 : 0;
+}
 
 /* المواد المعروضة للاشتراك، مرتبة أبجدي بالإنجليزي.
    ar هو الاسم اللي بيطابق عنوان المادة في شجرة المحتوى،
@@ -675,9 +685,10 @@ export function subscriptionTotal(subjectCount) {
 
 /* طلب اشتراك في أكتر من مادة، ومعاه رقم تليفون الطالب وملاحظاته
    ورقم المحفظة اللي حوّل منها، عشان الإدارة تعرف مين الطالب وتتأكد من التحويل. */
-export async function requestSubjectSubscription(uid, userName, subjects, notes, phone = '', transferFrom = '') {
+export async function requestSubjectSubscription(uid, userName, subjects, notes, phone = '', transferFrom = '', minRequired = MIN_SUBJECTS) {
   const list = (Array.isArray(subjects) ? subjects : []).filter(s => s && s.id);
-  if (list.length < MIN_SUBJECTS) throw new Error(`أقل اشتراك ${MIN_SUBJECTS} مواد`);
+  const need = Math.max(1, Number(minRequired) || MIN_SUBJECTS);
+  if (list.length < need) throw new Error(need > 1 ? `أقل اشتراك ${need} مواد` : 'اختار مادة واحدة على الأقل');
   const subjectIds = list.map(s => s.id);
   const subjectNames = list.map(s => s.title || 'مادة');
   const total = subscriptionTotal(subjectIds.length);
